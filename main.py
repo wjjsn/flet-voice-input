@@ -1,48 +1,123 @@
 import asyncio
 
 import flet as ft
+import socket
+import time, re
+import asyncio
+import json
+import difflib
+
+count = 0
 
 
 async def main(page: ft.Page):
-    page.title = "Flet text example"
+    page.title = "vioce input"
     page.vertical_alignment = ft.MainAxisAlignment.CENTER
+
+    def add_display_content(content):
+        new_text = ft.Text(content)
+        scroll_container.content.controls.insert(0, new_text)
+
+
+    async def trig_dump_send():
+        lasttime_content = ""
+        while True:
+            current_content = text_input.value
+
+            if current_content != lasttime_content:
+                # 计算阈值：基于旧内容长度
+                # 例如：旧内容长度140，threshold=125，表示只关心位置125之后的差异
+                # 位置125之前的内容用新内容覆盖
+                threshold = len(lasttime_content) - 15
+
+                print(
+                    f"当前长度: {len(current_content)}, 旧内容长度: {len(lasttime_content)}, "
+                    f"阈值(显示位置>{threshold}的差异): {threshold}"
+                )
+
+                # 使用SequenceMatcher比较旧内容和新内容的差异
+                matcher = difflib.SequenceMatcher(
+                    None, lasttime_content, current_content
+                )
+
+                diff_length = len(matcher.get_opcodes())
+                diff_need_handle = []
+                diff_need_skip = []
+                for diff_index, (tag, i1, i2, j1, j2) in enumerate(
+                    matcher.get_opcodes()
+                ):
+                    if tag == "equal":
+                        continue
+                    elif tag in ("replace", "delete", "insert"):
+                        if i1 >= threshold:
+                            diff_need_handle.append((diff_index, tag, i1, i2, j1, j2))
+                        else:
+                            diff_need_skip.append((diff_index, tag, i1, i2, j1, j2))
+                print(f"总差异数: {diff_length}, 需要处理的差异数: {len(diff_need_handle)}, 跳过的差异数: {len(diff_need_skip)}")
+                if diff_need_handle:
+                    start_pos = min(i1 for _, _, i1, _, _, _ in diff_need_handle)
+                    total_back = sum(i2 - i1 for _, _, _, i2, _, _ in diff_need_handle)
+                    total_add = ''.join(current_content[j1:j2] for _, _, _, _, j1, j2 in diff_need_handle if j1 < j2)
+                    print(f"退 {total_back} 格, 从位置 {start_pos} 新增内容: '{total_add}'")
+                    print("    需要处理的差异:")
+                    for diff_index, tag, i1, i2, j1, j2 in diff_need_handle:
+                        old_content = lasttime_content[i1:i2] if i1 < i2 else ""
+                        new_content = current_content[j1:j2] if j1 < j2 else ""
+                        print(f"       差异 {diff_index}: {tag}, 旧内容[{i1}:{i2}]: '{old_content}', 新内容[{j1}:{j2}]: '{new_content}'")
+                if diff_need_skip:
+                    print("    跳过的差异:")
+                    for diff_index, tag, i1, i2, j1, j2 in diff_need_skip:
+                        old_content = lasttime_content[i1:i2] if i1 < i2 else ""
+                        new_content = current_content[j1:j2] if j1 < j2 else ""
+                        print(f"       差异 {diff_index}: {tag}, 旧内容[{i1}:{i2}]: '{old_content}', 新内容[{j1}:{j2}]: '{new_content}'")
+
+                lasttime_content = current_content
+
+                print("-" * 30)
+
+            await asyncio.sleep(1)
 
     async def on_submit(e):
         text_display.value = f"已接收提交: {text_input.value}"
+        add_display_content(text_input.value)
+        text_input.value = ""
         await text_input.focus()
 
+    def add_time_count():
+        global count
+        count = 1
+
     text_input = ft.TextField(
-        label="输入文本", width=300, autofocus=True, on_submit=on_submit
+        label="输入文本",
+        width=300,
+        autofocus=True,
+        on_submit=on_submit,
+        on_change=add_time_count,
     )
     text_display = ft.Text("", size=20)
     first_text_input = ft.TextField(label="IP address", width=200)
     second_text_input = ft.TextField(label="Port", width=70)
     scroll_container = ft.Container(
         content=ft.Column([], scroll=ft.ScrollMode.AUTO),
-        width=400,
+        width=350,
         height=200,
         border=ft.Border.all(1),
     )
-
-    def add_display_content(content):
-        new_text = ft.Text(content)
-        scroll_container.content.controls.insert(0, new_text)
 
     async def btn_click(e):
         text_input.value = ""
         text_display.value = "按钮被点击了"
         add_display_content("按钮被点击了")
 
-    async def on_change(e):
-        add_display_content(text_input.value)
+    custom_button = ft.Button(
+        content=ft.Container(content=ft.Text("+", size=20, weight="bold")),
+        on_click=btn_click,
+        width=50,
+        height=50,  # 建议宽高一致，做成正方形按钮
+        style=ft.ButtonStyle(padding=0),  # 移除默认内边距
+    )
 
-    async def update_display(e):
-        add_display_content(second_text_input.value)
-
-    text_input.on_change = on_change
-    second_text_input.on_change = update_display
-
-    custom_button = ft.Button("+", on_click=btn_click,width=50)
+    asyncio.create_task(trig_dump_send())
 
     page.add(
         ft.Row(
@@ -72,6 +147,10 @@ async def main(page: ft.Page):
             ],
         ),
     )
+
+
+# client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+# client_socket.connect(('192.168.1.123', 5239))
 
 
 ft.run(main)
