@@ -18,7 +18,6 @@ async def main(page: ft.Page):
         new_text = ft.Text(content)
         scroll_container.content.controls.insert(0, new_text)
 
-
     async def trig_dump_send():
         lasttime_content = ""
         tail_space_count = 0
@@ -55,36 +54,50 @@ async def main(page: ft.Page):
                             diff_need_skip.append((diff_index, tag, i1, i2, j1, j2))
 
                 diff_length = len(diff_need_handle) + len(diff_need_skip)
-                print(f"总差异数: {diff_length}, 需要处理的差异数: {len(diff_need_handle)}, 跳过的差异数: {len(diff_need_skip)}")
+                print(
+                    f"总差异数: {diff_length}, 需要处理的差异数: {len(diff_need_handle)}, 跳过的差异数: {len(diff_need_skip)}"
+                )
                 if diff_need_handle:
                     start_pos = min(i1 for _, _, i1, _, _, _ in diff_need_handle)
                     # 删除从 start_pos 到旧内容结尾的所有字符
                     back_spaces = len(lasttime_content) - start_pos
                     # 从 start_pos 开始插入新的后缀内容
                     insert_text = current_content[start_pos:]
-                    print(f"摘要: 从位置 {start_pos} 删除到尾部 ({back_spaces} 个字符), 插入: '{insert_text}'")
+                    print(
+                        f"摘要: 从位置 {start_pos} 删除到尾部 ({back_spaces} 个字符), 插入: '{insert_text}'"
+                    )
 
                     # 发送给服务器
                     if back_spaces > 0 or insert_text:
-                        space_count = len(insert_text) - len(insert_text.lstrip(' ')) + tail_space_count
+                        space_count = (
+                            len(insert_text)
+                            - len(insert_text.lstrip(" "))
+                            + tail_space_count
+                        )
                         tail_space_count = 0
 
                         payload = {"bs": back_spaces, "id": insert_text.lstrip(' '), "space_count": space_count}
                         await send_payload(payload)
 
-                        tail_space_count+=len(insert_text) - len(insert_text.rstrip(' '))
+                        tail_space_count += len(insert_text) - len(
+                            insert_text.rstrip(" ")
+                        )
 
                     print("    需要处理的差异:")
                     for diff_index, tag, i1, i2, j1, j2 in diff_need_handle:
                         old_content = lasttime_content[i1:i2] if i1 < i2 else ""
                         new_content = current_content[j1:j2] if j1 < j2 else ""
-                        print(f"       差异 {diff_index}: {tag}, 旧内容[{i1}:{i2}]: '{old_content}', 新内容[{j1}:{j2}]: '{new_content}'")
+                        print(
+                            f"       差异 {diff_index}: {tag}, 旧内容[{i1}:{i2}]: '{old_content}', 新内容[{j1}:{j2}]: '{new_content}'"
+                        )
                 if diff_need_skip:
                     print("    跳过的差异:")
                     for diff_index, tag, i1, i2, j1, j2 in diff_need_skip:
                         old_content = lasttime_content[i1:i2] if i1 < i2 else ""
                         new_content = current_content[j1:j2] if j1 < j2 else ""
-                        print(f"       差异 {diff_index}: {tag}, 旧内容[{i1}:{i2}]: '{old_content}', 新内容[{j1}:{j2}]: '{new_content}'")
+                        print(
+                            f"       差异 {diff_index}: {tag}, 旧内容[{i1}:{i2}]: '{old_content}', 新内容[{j1}:{j2}]: '{new_content}'"
+                        )
 
                 lasttime_content = current_content
 
