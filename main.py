@@ -70,7 +70,7 @@ async def main(page: ft.Page):
                         tail_space_count = 0
 
                         payload = {"bs": back_spaces, "id": insert_text.lstrip(' '), "space_count": space_count}
-                        client_socket.sendall(json.dumps(payload).encode('utf-8'))
+                        await send_payload(payload)
 
                         tail_space_count+=len(insert_text) - len(insert_text.rstrip(' '))
 
@@ -164,8 +164,55 @@ async def main(page: ft.Page):
     )
 
 
-client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-client_socket.connect(('192.168.1.123', 5239))
+SERVER_ADDR = ('192.168.1.123', 5239)
+client_socket = None
 
+
+def connect_server():
+    global client_socket
+    try:
+        if client_socket is not None:
+            client_socket.close()
+    except Exception:
+        pass
+    client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    client_socket.settimeout(5)
+    client_socket.connect(SERVER_ADDR)
+    client_socket.settimeout(None)
+    print(f"已连接服务器 {SERVER_ADDR}")
+
+
+def ensure_connection():
+    global client_socket
+    if client_socket is None:
+        connect_server()
+        return
+    try:
+        client_socket.send(b"")
+    except (BrokenPipeError, ConnectionResetError, OSError):
+        print("连接不可用，正在重连...")
+        connect_server()
+
+
+async def send_payload(payload):
+    global client_socket
+    for attempt in range(2):
+        try:
+            ensure_connection()
+            client_socket.sendall(json.dumps(payload).encode("utf-8"))
+            return
+        except (BrokenPipeError, ConnectionResetError, OSError) as e:
+            print(f"发送失败({e})，重试中...")
+            try:
+                if client_socket is not None:
+                    client_socket.close()
+            except Exception:
+                pass
+            client_socket = None
+            await asyncio.sleep(0.5)
+    print(f"最终发送失败: {payload}")
+
+
+connect_server()
 
 ft.run(main)
